@@ -1,0 +1,152 @@
+# Docker Swarm stack: the API replicated across worker nodes, Postgres pinned to
+# one labeled node. Step-by-step setup is in README.md ("Deploy with Docker Swarm").
+#
+#   export APP_IMAGE=registry.example.com/spring-app:1.0.0
+#   docker stack deploy -c docker-stack.yml spring-app
+#
+# Differences from docker-compose.yml, all forced by Swarm:
+#   - no `build:`     every node pulls the image, so it must be in a registry
+#   - no `depends_on` the API restarts until Postgres accepts connections
+#   - no .env file    secrets are Swarm secrets, created once on a manager
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: springapp
+      POSTGRES_USER: springapp
+      # The postgres image reads the password from this file itself.
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U springapp -d springapp"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      # One replica, always on the same node. A named volume is local to the node
+      # it was created on: if Postgres were allowed to move, it would come up on
+      # another node with an empty database.
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.db == true
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+      resources:
+        limits:
+          memory: 512M
+
+  app:
+    image: "${APP_IMAGE:?Set APP_IMAGE to the pushed image, e.g. registry.example.com/spring-app:1.0.0}"
+    # Swarm mounts secrets as files, but the app reads JWT_SECRET and DB_PASSWORD
+    # from the environment. Export them from the files, then exec the JVM so it
+    # is still PID 1 and receives SIGTERM on rolling updates.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        export JWT_SECRET="$$(cat /run/secrets/jwt_secret)"
+        DB_PASSWORD="$$(cat /run/secrets/db_password)" &&
+        exec java $$JAVA_OPTS -jar /app/app.jar
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # Postgres on the private overlay network; no TLS needed inside it, and the
+      # network itself is encrypted (see `networks` below).
+      DB_URL: jdbc:postgresql://db:5432/springapp?sslmode=disable
+      DB_USERNAME: springapp
+      # prod defaults to `validate`, which fails against a brand-new database.
+      # `update` creates the tables on first deploy. Switch to `validate` once
+      # the schema exists, or add Flyway/Liquibase.
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "${DDL_AUTO:-update}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-https://app.example.com}"
+      FILE_BASE_URL: "${PUBLIC_URL:-http://localhost:8088}"
+      FILE_SERVER_PATH: /app/data/uploads/
+      SWAGGER_UI_ENABLED: "false"
+      SWAGGER_API_DOCS_ENABLED: "false"
+    secrets:
+      - jwt_secret
+      - db_password
+    volumes:
+      # Per node, not shared between replicas. Uploads land on whichever node
+      # served the request; use object storage (S3/R2) or NFS if that matters.
+      - uploads:/app/data
+    ports:
+      # Routing mesh: port 8088 on EVERY node forwards to a healthy replica,
+      # so a load balancer can point at any or all nodes.
+      - target: 8088
+        published: 8088
+        protocol: tcp
+        mode: ingress
+    networks:
+      - backend
+    healthcheck:
+      # The runtime image has no curl; bash's /dev/tcp is enough to ask the
+      # actuator. Swarm only routes traffic to replicas that report healthy.
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8088 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      replicas: 3
+      placement:
+        # The managers run the cluster (Raft state, scheduling); keep the
+        # workload on the workers.
+        constraints:
+          - node.role == worker
+        # Spread replicas across nodes, so losing one node loses one replica.
+        preferences:
+          - spread: node.id
+        max_replicas_per_node: 2
+      update_config:
+        # Rolling update: one replica at a time, new one started and healthy
+        # before the old one stops, automatic rollback if it never gets healthy.
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+        monitor: 60s
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 10
+        window: 120s
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+        reservations:
+          memory: 384M
+
+networks:
+  backend:
+    driver: overlay
+    driver_opts:
+      # Encrypts traffic between nodes (IPsec), including the DB password and
+      # every query, which otherwise cross the network in the clear.
+      encrypted: "true"
+
+volumes:
+  db-data:
+  uploads:
+
+secrets:
+  # Created once on a manager node; never in this file or the repository.
+  jwt_secret:
+    external: true
+  db_password:
+    external: true

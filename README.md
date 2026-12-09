@@ -1016,6 +1016,115 @@ curl -s -X POST $BASE/api/v1/auth/signup   -H 'Content-Type: application/json'  
 
 Signup is the real check: it exercises the database, the schema and BCrypt in one request.
 
+---
+
+## 🐳 Deploy with Docker Swarm
+
+[docker-stack.yml](docker-stack.yml) runs the API on a cluster: **manager** nodes keep the cluster
+state and schedule work, **worker** nodes run the containers.
+
+```text
+                load balancer / DNS
+                        │  :8088 on any node (routing mesh)
+     ┌──────────────────┼──────────────────┐
+  manager-1          worker-1           worker-2
+  (control plane)    app, app           app, db  ← label db=true
+     └──────── encrypted overlay network "backend" ────────┘
+```
+
+| Service | Replicas | Runs on | Why |
+| --- | --- | --- | --- |
+| `app` | 3 (spread, max 2 per node) | `node.role == worker` | Managers stay free for cluster work; spreading means one node failing loses one replica |
+| `db` | 1 | `node.labels.db == true` | Its volume lives on one node; if Postgres moved, it would start with an empty database |
+
+For local development use `docker compose up` ([docker-compose.yml](docker-compose.yml)) instead.
+
+### 1. Create the cluster
+
+```bash
+# On the manager (use the IP the other nodes can reach)
+docker swarm init --advertise-addr <MANAGER-IP>
+
+# Prints the join command for workers; run that command on every worker
+docker swarm join-token worker
+#   docker swarm join --token SWMTKN-1-... <MANAGER-IP>:2377
+
+# Back on the manager: check, then pick the node that keeps the database
+docker node ls
+docker node update --label-add db=true <worker-2-hostname>
+```
+
+Nodes must reach each other on TCP 2377 (cluster management), TCP/UDP 7946 (node gossip) and
+UDP 4789 (overlay traffic), plus IP protocol 50 (ESP), because the overlay network is encrypted.
+For production, run 3 managers (`docker swarm join-token manager`): with one manager, losing it
+means the cluster can no longer be changed.
+
+### 2. Build and push the image
+
+Every node pulls the image, so it has to be in a registry they can all reach:
+
+```bash
+docker build -t registry.example.com/spring-app:1.0.0 .
+docker push registry.example.com/spring-app:1.0.0
+```
+
+For a private registry, `docker login` on the manager and deploy with `--with-registry-auth`.
+
+### 3. Create the secrets (once, on a manager)
+
+```bash
+openssl rand -base64 48 | docker secret create jwt_secret -
+openssl rand -base64 24 | docker secret create db_password -
+```
+
+Secrets are stored encrypted in the cluster and mounted only into the services that list them, as
+files under `/run/secrets/`. The app's start command reads them into `JWT_SECRET` and `DB_PASSWORD`.
+
+### 4. Deploy
+
+```bash
+export APP_IMAGE=registry.example.com/spring-app:1.0.0
+export CORS_ALLOWED_ORIGINS=https://app.example.com
+export PUBLIC_URL=https://api.example.com
+docker stack deploy -c docker-stack.yml --with-registry-auth spring-app
+
+docker stack services spring-app          # REPLICAS should reach 3/3 and 1/1
+docker service ps spring-app_app          # which node runs each replica
+docker service logs -f spring-app_app
+curl http://<ANY-NODE-IP>:8088/actuator/health
+```
+
+The first deploy uses `ddl-auto=update` to create the tables in the empty database. Once they
+exist, deploy with `DDL_AUTO=validate` so a mismatch between entities and schema stops the rollout
+instead of silently altering tables.
+
+### 5. Operate
+
+```bash
+# Rolling update: one replica at a time, new one healthy before the old one stops,
+# automatic rollback if it never becomes healthy
+export APP_IMAGE=registry.example.com/spring-app:1.0.1
+docker stack deploy -c docker-stack.yml --with-registry-auth spring-app
+
+docker service rollback spring-app_app    # manual rollback to the previous version
+docker service scale spring-app_app=5     # more replicas
+
+# Maintenance: move replicas off a worker, then bring it back
+docker node update --availability drain  <worker-1-hostname>
+docker node update --availability active <worker-1-hostname>
+
+docker stack rm spring-app                # remove the stack (volumes and secrets stay)
+```
+
+Limits of this setup:
+
+- **One database.** Postgres is a single replica; if its node dies, the API is down until it
+  returns. For real availability, use a managed database (set `DB_URL` and drop the `db` service).
+- **Uploads are per node.** Each node has its own `uploads` volume. Put files in object storage
+  (S3/R2) or on NFS if replicas must see each other's uploads.
+- **Rotating a secret** means creating `jwt_secret_v2`, pointing the stack at it and redeploying.
+  Swarm secrets can't be edited in place.
+
 ## ✅ Submission checklist
 
 | Requirement | Where it is proven |

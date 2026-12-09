@@ -13,3 +13,4 @@ out/
 *.log
 README.md
 HELP.md
+.env
