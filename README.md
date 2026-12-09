@@ -159,7 +159,6 @@ No database to install and no `JWT_SECRET` to set. Same three seeded accounts, s
 |---|---|
 | Database | `jdbc:h2:file:./data/h2/appdb` — **file-backed**, so signups survive a restart. Delete `./data` to start clean. |
 | Console | <http://localhost:8088/h2-console> (JDBC URL is pre-filled, user `sa`, no password) |
-| Swagger | <http://localhost:8088/swagger-ui.html> |
 | Signing key | a fixed, clearly-labelled local value; `JWT_SECRET` still overrides it |
 
 Three things keep this from becoming a liability anywhere else:
@@ -867,8 +866,9 @@ it), and protected operations will send the header. The requirement is applied p
 `@SecurityRequirement` rather than globally, so the document tells the truth about which endpoints
 are public: login and `GET /api/v1/books` are not marked as needing a token, because they do not.
 
-Swagger UI is disabled by default in the `prod` profile — interactive docs publish the full shape of
-the API, including which endpoints exist.
+Swagger UI and `/v3/api-docs` exist **only in the `dev` profile** (`./gradlew bootRun`, `docker compose up`).
+Every other profile, `prod` and `h2` included, turns them off in `application.yml` and has no switch to
+turn them back on: interactive docs publish the full shape of the API, including which endpoints exist.
 
 ---
 
@@ -1094,9 +1094,9 @@ docker service logs -f spring-app_app
 curl http://<ANY-NODE-IP>:8088/actuator/health
 ```
 
-The first deploy uses `ddl-auto=update` to create the tables in the empty database. Once they
-exist, deploy with `DDL_AUTO=validate` so a mismatch between entities and schema stops the rollout
-instead of silently altering tables.
+On startup the stack runs [db/schema.sql](src/main/resources/db/schema.sql) (`SQL_INIT_MODE=always`),
+which creates any missing tables and leaves existing ones alone. Hibernate then validates the
+entities against it, so a mismatch stops the rollout instead of silently altering tables.
 
 ### 5. Operate
 

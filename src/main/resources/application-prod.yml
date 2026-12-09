@@ -9,6 +9,9 @@ spring:
     hikari:
       connection-timeout: 20000
       maximum-pool-size: 10
+      # Every connection works in this schema, whatever the database's default
+      # search_path is. db/schema.sql creates it if it does not exist.
+      schema: public
     # Connection target has defaults; credentials never do.
     #
     # A host, a port and a database name are addresses, not secrets - they are useless
@@ -39,6 +42,14 @@ spring:
       max-file-size: 20MB
       max-request-size: 25MB
       file-size-threshold: 2KB
+
+  # Off by default: an existing production database is never touched. Set
+  # SQL_INIT_MODE=always to create missing tables from db/schema.sql on a new
+  # database (it only uses CREATE ... IF NOT EXISTS). Sample data is never loaded.
+  sql:
+    init:
+      mode: ${SQL_INIT_MODE:never}
+      schema-locations: classpath:db/schema.sql
 
   jpa:
     hibernate:
@@ -77,14 +88,6 @@ logging:
     com.spring.app: INFO
     org.hibernate.SQL: WARN
     org.hibernate.orm.jdbc.bind: WARN
-
-springdoc:
-  swagger-ui:
-    # Interactive docs are a development tool. Serving them in production
-    # publishes the full shape of the API, including which endpoints exist.
-    enabled: ${SWAGGER_UI_ENABLED:true}
-  api-docs:
-    enabled: ${SWAGGER_API_DOCS_ENABLED:true}
 
 file:
   server-path: ${FILE_SERVER_PATH:/var/lib/spring-app/uploads/}

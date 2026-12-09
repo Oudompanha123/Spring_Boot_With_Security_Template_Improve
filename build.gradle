@@ -63,3 +63,11 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// `./gradlew bootRun` is local development, so it runs the `dev` profile by default.
+// application.yml keeps `prod` as the default for everything else (the jar, Docker, Render),
+// so a deployment that forgets to set a profile never starts with seeded test accounts.
+// Pick another profile with: SPRING_PROFILES_ACTIVE=h2 ./gradlew bootRun
+tasks.named('bootRun') {
+    systemProperty 'spring.profiles.active', System.getenv('SPRING_PROFILES_ACTIVE') ?: 'dev'
+}

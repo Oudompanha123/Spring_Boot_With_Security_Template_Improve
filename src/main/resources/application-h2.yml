@@ -110,14 +110,6 @@ logging:
     # means the BCrypt hash.
     org.hibernate.orm.jdbc.bind: INFO
 
-springdoc:
-  swagger-ui:
-    path: /swagger-ui.html
-    enabled: true
-  api-docs:
-    path: /v3/api-docs
-    enabled: true
-
 file:
   server-path: ${FILE_SERVER_PATH:./data/uploads/}
   client-path: /api/v1/image

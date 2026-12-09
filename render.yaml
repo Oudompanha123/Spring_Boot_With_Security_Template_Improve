@@ -64,11 +64,3 @@ services:
       # storage (S3/R2) or a mounted disk.
       - key: FILE_SERVER_PATH
         value: /app/data/uploads/
-
-      # Interactive docs are off in prod by default. Flip these to true if you
-      # want to click through Swagger on the deployed instance, remembering that
-      # it publishes the full shape of the API.
-      - key: SWAGGER_UI_ENABLED
-        value: "false"
-      - key: SWAGGER_API_DOCS_ENABLED
-        value: "false"

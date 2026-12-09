@@ -43,3 +43,16 @@ app:
     # again, so a table-backed store needs sweeping. Cadence only has to keep growth bounded.
     # Set to "-" to disable the schedule entirely.
     cron: "0 */30 * * * *"
+
+# ---------------------------------------------------------------------------
+# API docs: OFF unless a profile turns them on. Only `dev` does.
+#
+# Swagger UI and /v3/api-docs publish the full shape of the API - every
+# endpoint, parameter and error code - so they are a development tool, not
+# something to serve from production.
+# ---------------------------------------------------------------------------
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false

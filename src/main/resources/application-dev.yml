@@ -7,10 +7,13 @@ spring:
     hikari:
       connection-timeout: 20000
       maximum-pool-size: 5
+      # Every connection works in this schema, whatever the database's default
+      # search_path is. db/schema.sql creates it if it does not exist.
+      schema: public
     # Credentials come from the environment. The fallbacks are local-development
     # conveniences; the committed password that used to live here should be treated
     # as compromised and rotated (it is still in this repository's git history).
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/postgres}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/spring_app_db}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
@@ -21,6 +24,14 @@ spring:
       max-file-size: 20MB
       max-request-size: 25MB
       file-size-threshold: 2KB
+
+  # Creates the tables from db/schema.sql and loads sample books from db/data.sql
+  # on every startup. Both scripts are idempotent, and both run before Hibernate.
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
 
   jpa:
     hibernate:

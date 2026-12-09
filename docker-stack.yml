@@ -61,15 +61,13 @@ services:
       # network itself is encrypted (see `networks` below).
       DB_URL: jdbc:postgresql://db:5432/springapp?sslmode=disable
       DB_USERNAME: springapp
-      # prod defaults to `validate`, which fails against a brand-new database.
-      # `update` creates the tables on first deploy. Switch to `validate` once
-      # the schema exists, or add Flyway/Liquibase.
-      SPRING_JPA_HIBERNATE_DDL_AUTO: "${DDL_AUTO:-update}"
+      # Creates any missing tables from db/schema.sql (CREATE ... IF NOT EXISTS)
+      # before Hibernate validates the schema, so a brand-new database works and
+      # an existing one is left as it is. Sample data is not loaded in prod.
+      SQL_INIT_MODE: always
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-https://app.example.com}"
       FILE_BASE_URL: "${PUBLIC_URL:-http://localhost:8088}"
       FILE_SERVER_PATH: /app/data/uploads/
-      SWAGGER_UI_ENABLED: "false"
-      SWAGGER_API_DOCS_ENABLED: "false"
     secrets:
       - jwt_secret
       - db_password
