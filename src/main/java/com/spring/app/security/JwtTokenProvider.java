@@ -1,6 +1,6 @@
 package com.spring.app.security;
 
-import com.spring.app.domain.user.User;
+import com.spring.app.entity.User;
 import com.spring.app.enums.Role;
 import com.spring.app.exception.JwtSecretConfigurationException;
 import io.jsonwebtoken.Claims;
@@ -36,7 +36,7 @@ import java.util.UUID;
  * session — so every refresh token is issued with a {@code jti} that is recorded in
  * {@code refresh_tokens}, and the exchange checks that row as well as the signature. Verifying is
  * therefore stateless for access tokens and stateful for refresh tokens, which is the only place
- * that cost is paid. See {@code com.spring.app.domain.token.RefreshToken}.
+ * that cost is paid. See {@code com.spring.app.entity.RefreshToken}.
  *
  * <p>Nothing in this class logs a token, a claim set or a secret.
  */
@@ -132,7 +132,7 @@ public class JwtTokenProvider {
      *
      * <p>The returned {@link IssuedRefreshToken} also exposes the token's {@code jti} and expiry so
      * the caller can record them without parsing back what it just built. Only the {@code jti} is
-     * stored server-side — see {@link com.spring.app.domain.token.RefreshToken}.
+     * stored server-side — see {@link com.spring.app.entity.RefreshToken}.
      */
     public IssuedRefreshToken generateRefreshToken(User user) {
         Instant now = Instant.now();

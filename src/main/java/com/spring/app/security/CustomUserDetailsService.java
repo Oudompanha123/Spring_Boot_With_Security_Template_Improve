@@ -1,6 +1,6 @@
 package com.spring.app.security;
 
-import com.spring.app.domain.user.UserRepository;
+import com.spring.app.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;

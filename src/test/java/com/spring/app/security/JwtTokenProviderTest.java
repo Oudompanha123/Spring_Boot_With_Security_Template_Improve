@@ -1,6 +1,6 @@
 package com.spring.app.security;
 
-import com.spring.app.domain.user.User;
+import com.spring.app.entity.User;
 import com.spring.app.enums.Role;
 import com.spring.app.exception.JwtSecretConfigurationException;
 import io.jsonwebtoken.Claims;

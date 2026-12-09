@@ -1,9 +1,9 @@
 package com.spring.app.config;
 
-import com.spring.app.domain.book.Book;
-import com.spring.app.domain.book.BookRepository;
-import com.spring.app.domain.user.User;
-import com.spring.app.domain.user.UserRepository;
+import com.spring.app.entity.Book;
+import com.spring.app.repository.BookRepository;
+import com.spring.app.entity.User;
+import com.spring.app.repository.UserRepository;
 import com.spring.app.enums.Role;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -1,6 +1,6 @@
 package com.spring.app.security;
 
-import com.spring.app.domain.user.User;
+import com.spring.app.entity.User;
 import com.spring.app.enums.Role;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;

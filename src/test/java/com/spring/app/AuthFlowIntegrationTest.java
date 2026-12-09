@@ -1,9 +1,9 @@
 package com.spring.app;
 
 import com.jayway.jsonpath.JsonPath;
-import com.spring.app.domain.token.RefreshTokenRepository;
-import com.spring.app.domain.user.User;
-import com.spring.app.domain.user.UserRepository;
+import com.spring.app.repository.RefreshTokenRepository;
+import com.spring.app.entity.User;
+import com.spring.app.repository.UserRepository;
 import com.spring.app.enums.Role;
 import com.spring.app.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;

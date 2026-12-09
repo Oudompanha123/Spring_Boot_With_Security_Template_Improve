@@ -1,6 +1,6 @@
 package com.spring.app.common;
 
-import com.spring.app.payload.EmptyJson;
+import com.spring.app.dto.response.EmptyJson;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;

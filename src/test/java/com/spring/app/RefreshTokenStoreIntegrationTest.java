@@ -1,8 +1,8 @@
 package com.spring.app;
 
-import com.spring.app.domain.token.RefreshTokenRepository;
-import com.spring.app.domain.token.RefreshTokenStore;
-import com.spring.app.service.auth.RefreshTokenCleanupJob;
+import com.spring.app.repository.RefreshTokenRepository;
+import com.spring.app.service.RefreshTokenStore;
+import com.spring.app.service.RefreshTokenCleanupJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

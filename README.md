@@ -242,7 +242,8 @@ src/main/java/com/spring/app/
 ├── SpringAppApplication.java
 │
 ├── config/
-│   ├── SecurityConfig.java            # SecurityFilterChain, BCrypt, CORS, the route table
+│   ├── SecurityConfig.java            # SecurityFilterChain, BCrypt, the route table
+│   ├── CorsConfig.java                # CorsConfigurationSource (app.cors.*)
 │   ├── JpaAuditingConfig.java         # AuditorAware<Long> from SecurityContextHolder
 │   ├── OpenApiConfig.java             # bearerAuth scheme -> the Authorize button
 │   ├── JwtSecretFailureAnalyzer.java  # readable startup failure for a missing/short secret
@@ -256,7 +257,8 @@ src/main/java/com/spring/app/
 │   ├── CustomUserDetails.java             # UserDetails + getId()
 │   ├── CustomUserDetailsService.java      # loads by email
 │   ├── CustomAuthenticationEntryPoint.java # 401 JSON (filter chain)
-│   └── CustomAccessDeniedHandler.java      # 403 JSON (filter chain)
+│   ├── CustomAccessDeniedHandler.java      # 403 JSON (filter chain)
+│   └── AuthHelper.java                     # current principal from the SecurityContext
 │
 ├── exception/
 │   ├── ErrorCode.java                 # every code, status and message in one enum
@@ -267,33 +269,43 @@ src/main/java/com/spring/app/
 │   ├── GlobalApiExceptionHandler.java # @RestControllerAdvice (incl. method security)
 │   └── BusinessException.java, ResourceNotFoundException.java, ResourceAlreadyExistsException.java
 │
-├── domain/
+├── entity/
 │   ├── BaseEntity.java                # createdAt/updatedAt + createdBy/modifiedBy
-│   ├── user/       User, UserRepository
-│   ├── token/      RefreshToken, RefreshTokenRepository,
-│   │                RefreshTokenStore (port), JpaRefreshTokenStore
-│   └── book/       Book, BookRepository
+│   └── User, RefreshToken, Book
+│
+├── repository/   UserRepository, RefreshTokenRepository, BookRepository
 │
 ├── enums/Role.java                    # USER, MANAGER, ADMIN
 │
-├── payload/
-│   ├── auth/  SignupRequest, LoginRequest, RefreshTokenRequest, AuthResponse
-│   ├── user/  UserResponse
-│   └── book/  BookRequest, BookResponse
+├── dto/
+│   ├── request/   SignupRequest, LoginRequest, RefreshTokenRequest, BookRequest
+│   └── response/  AuthResponse, LoginResponse, UserResponse, MeResponse, BookResponse, EmptyJson
+│
+├── mapper/       AuthMapper, BookMapper, UserMapper   # entity <-> DTO, never expose an entity
 │
 ├── service/
-│   ├── auth/  AuthService, AuthServiceImpl, LoginAttemptService, RefreshTokenCleanupJob
-│   └── book/  BookService, BookServiceImpl
+│   ├── AuthService, AuthServiceImpl, LoginAttemptService, RefreshTokenCleanupJob
+│   ├── RefreshTokenStore (port), JpaRefreshTokenStore
+│   ├── BookService, BookServiceImpl
+│   └── FileStorageService
 │
-├── controller/
-│   ├── auth/  AuthController
-│   ├── book/  BookController
-│   └── user/  MeController
+├── controller/   AuthController, BookController, MeController
 │
 ├── common/     ApiResponse, AbstractRestController, PaginatedResponse, ...
-├── helper/     AuthHelper
 └── util/       ImageUtil, ObjectUtils
 ```
+
+| Package | Responsibility |
+| --- | --- |
+| `config` | Application configuration, CORS, security |
+| `controller` | Exposes REST API endpoints |
+| `service` | Handles business logic |
+| `repository` | Communicates with the database |
+| `entity` | Represents database tables |
+| `dto` | Defines request and response data |
+| `mapper` | Converts entity ↔ DTO |
+| `exception` | Handles application errors |
+| `security` | JWT authentication and authorization |
 
 ---
 

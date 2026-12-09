@@ -4,7 +4,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Turns on {@code @Scheduled}, for {@link com.spring.app.service.auth.RefreshTokenCleanupJob}.
+ * Turns on {@code @Scheduled}, for {@link com.spring.app.service.RefreshTokenCleanupJob}.
  *
  * <p>Its own class rather than an annotation on the application class, so that what scheduling
  * exists for is discoverable from the config package, and so a deployment that runs many instances

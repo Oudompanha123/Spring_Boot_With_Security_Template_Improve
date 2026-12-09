@@ -1,6 +1,6 @@
 package com.spring.app.common;
 
-import com.spring.app.payload.EmptyJson;
+import com.spring.app.dto.response.EmptyJson;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
