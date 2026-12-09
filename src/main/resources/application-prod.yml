@@ -28,10 +28,9 @@ spring:
     # rejects unencrypted connections, and the JDBC driver does not negotiate TLS
     # on its own - the failure then looks like bad credentials rather than a
     # missing parameter. Set DB_SSLMODE=disable only for a local server.
-    #url: ${DB_URL:jdbc:postgresql://${DB_HOST:pg-18a167d6-oudompanha456-1825.i.aivencloud.com}:${DB_PORT:13798}/${DB_NAME:defaultdb}?sslmode=${DB_SSLMODE:require}}
-    url: ${DB_URL:jdbc:postgresql://pg-18a167d6-oudompanha456-1825.i.aivencloud.com:13798/defaultdb?sslmode=require}
-    username: ${DB_USERNAME:avnadmin}
-    password: ${DB_PASSWORD:AVNS_ZvfqieaOGTj72hwn1D7}
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:pg-18a167d6-oudompanha456-1825.i.aivencloud.com}:${DB_PORT:13798}/${DB_NAME:defaultdb}?sslmode=${DB_SSLMODE:require}}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   servlet:
