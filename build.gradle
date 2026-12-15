@@ -34,6 +34,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     // Health endpoint for platform probes; only /actuator/health is exposed (see application-prod.yml)
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // Messaging: RabbitMQ for task queues, Kafka for event streams. Both are switched off unless
+    // app.messaging.*.enabled=true, so the app runs without either broker (see application.yml).
+    implementation 'org.springframework.boot:spring-boot-starter-amqp'
+    implementation 'org.springframework.kafka:spring-kafka'
 
     // JWT (HS256, symmetric secret supplied through JWT_SECRET)
     implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"

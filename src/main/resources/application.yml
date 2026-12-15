@@ -7,6 +7,54 @@ spring:
     #         ./gradlew bootRun --args='--spring.profiles.active=h2'
     active: prod
 
+  # -------------------------------------------------------------------------
+  # Messaging brokers. Only contacted when the matching
+  # app.messaging.*.enabled flag below is true; with both off (the default)
+  # the app starts and runs without either broker.
+  # -------------------------------------------------------------------------
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    # guest/guest is RabbitMQ's built-in local account and only works from
+    # localhost. Anything shared needs its own user: set RABBITMQ_USERNAME/PASSWORD.
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        # A message that still fails after the retries below is rejected, not
+        # requeued, so RabbitMQ dead-letters it instead of redelivering it forever.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # Wait for all in-sync replicas, and let the broker drop duplicate retries.
+      acks: all
+      properties:
+        "[enable.idempotence]": true
+        # How long send() may block when the broker is unreachable. The default
+        # (60s) would hold an HTTP request thread for a minute.
+        "[max.block.ms]": 5000
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:spring-app}
+      # A new consumer group starts at the beginning of the topic, not "now".
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # ErrorHandlingDeserializer turns an unreadable record into an error the
+      # error handler can dead-letter, instead of a poison pill that blocks the partition.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        "[spring.deserializer.value.delegate.class]": org.springframework.kafka.support.serializer.JsonDeserializer
+        # Only our own event classes may be instantiated from a message's type header.
+        "[spring.json.trusted.packages]": com.spring.app.messaging.event
+
 # ---------------------------------------------------------------------------
 # JWT
 #
@@ -43,6 +91,26 @@ app:
     # again, so a table-backed store needs sweeping. Cadence only has to keep growth bounded.
     # Set to "-" to disable the schedule entirely.
     cron: "0 */30 * * * *"
+
+  # Turn a broker on to activate its config, publisher and listener
+  # (com.spring.app.messaging.rabbitmq / .kafka). Off by default.
+  #   RabbitMQ: signup -> "send welcome email" task queue
+  #   Kafka:    book create/update/delete -> "book-events" stream
+  messaging:
+    rabbitmq:
+      enabled: ${RABBITMQ_ENABLED:false}
+    kafka:
+      enabled: ${KAFKA_ENABLED:false}
+      # 1 for a single local broker; 3 on a real cluster.
+      replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
+
+# Spring Boot adds a RabbitMQ health check as soon as AMQP is on the classpath.
+# Tie it to the flag, or /actuator/health reports DOWN (and Render/Swarm restart
+# the app) whenever RabbitMQ is not in use.
+management:
+  health:
+    rabbit:
+      enabled: ${app.messaging.rabbitmq.enabled}
 
 # ---------------------------------------------------------------------------
 # API docs: OFF unless a profile turns them on. Only `dev` does.

@@ -6,6 +6,7 @@ import com.spring.app.enums.Role;
 import com.spring.app.exception.ApiException;
 import com.spring.app.exception.ErrorCode;
 import com.spring.app.mapper.AuthMapper;
+import com.spring.app.messaging.event.UserRegisteredEvent;
 import com.spring.app.mapper.UserMapper;
 import com.spring.app.dto.response.AuthResponse;
 import com.spring.app.dto.request.LoginRequest;
@@ -18,6 +19,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -27,6 +29,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
 
 
 /**
@@ -47,6 +51,9 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenStore refreshTokenStore;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
+
+    /** Signup is announced as an application event; the RabbitMQ bridge queues the welcome email. */
+    private final ApplicationEventPublisher events;
 
     // ========================= signup =========================
 
@@ -83,6 +90,8 @@ public class AuthServiceImpl implements AuthService {
         }
 
         log.info("Account created (userId={}, role={})", user.getId(), user.getRole());
+        events.publishEvent(new UserRegisteredEvent(
+                user.getId(), user.getEmail(), user.getUsername(), Instant.now()));
         return UserMapper.toResponse(user);
     }
 
