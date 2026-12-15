@@ -1,4 +1,4 @@
-# Local stack: the API plus its own Postgres.
+# Local stack: the API plus Postgres, RabbitMQ and Kafka.
 #
 #   cp .env.example .env      # then set JWT_SECRET (see .env.example)
 #   docker compose up --build
@@ -6,6 +6,8 @@
 # API:      http://localhost:8088
 # Swagger:  http://localhost:8088/swagger-ui.html
 # Postgres: localhost:5432 (credentials from .env)
+# RabbitMQ: localhost:5672, management UI http://localhost:15672 (credentials from .env)
+# Kafka:    localhost:9092 (from the host), kafka:29092 (from other containers)
 #
 # Runs the `dev` profile, not `prod`: prod uses ddl-auto=validate and expects an
 # existing schema, so it would refuse to start against this empty database. dev
@@ -29,11 +31,75 @@ services:
       timeout: 5s
       retries: 10
 
+  # Task queues: signup -> welcome-email queue (messaging/rabbitmq).
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    # RabbitMQ keys its data directory by node name, which comes from the
+    # hostname: a fixed one keeps queues and messages across container recreation.
+    hostname: rabbitmq
+    environment:
+      # Not guest/guest: RabbitMQ only lets guest log in from localhost, and the
+      # app connects from another container.
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-app}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-app}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # Event stream: book changes -> book-events topic (messaging/kafka).
+  # Single node in KRaft mode (no ZooKeeper). Two listeners, because the
+  # address a client must use depends on where it runs:
+  #   INTERNAL kafka:29092    the app container
+  #   EXTERNAL localhost:9092 ./gradlew bootRun on the host
+  # No volume: topics and events reset when the container is removed, which is
+  # what a local stack wants.
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # One broker, so every internal topic can only have one replica.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are declared by the app (KafkaConfig), so a typo in a topic name
+      # fails loudly instead of silently creating a new topic.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
   app:
     build: .
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     ports:
       - "${APP_PORT:-8088}:8088"
@@ -50,9 +116,17 @@ services:
       FILE_SERVERPATH: /app/data/uploads/
       FILE_BASEURL: http://localhost:${APP_PORT:-8088}/api/v1/image
       APP_CORS_ALLOWEDORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      # Messaging: both brokers on (they are off by default everywhere else).
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-app}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-app}
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     volumes:
       - uploads:/app/data
 
 volumes:
   db-data:
+  rabbitmq-data:
   uploads:

@@ -4,10 +4,12 @@ import com.spring.app.entity.Book;
 import com.spring.app.repository.BookRepository;
 import com.spring.app.exception.ErrorCode;
 import com.spring.app.mapper.BookMapper;
+import com.spring.app.messaging.event.BookEvent;
 import com.spring.app.dto.request.BookRequest;
 import com.spring.app.dto.response.BookResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +22,12 @@ import java.util.List;
 public class BookServiceImpl implements BookService {
 
     private final BookRepository bookRepository;
+
+    /**
+     * Book changes are announced as application events; the Kafka bridge (messaging/kafka) forwards
+     * them after the transaction commits. This service never talks to a broker itself.
+     */
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional(readOnly = true)
@@ -41,6 +49,7 @@ public class BookServiceImpl implements BookService {
         Book book = bookRepository.save(BookMapper.toEntity(request));
 
         log.info("Book created (bookId={})", book.getId());
+        events.publishEvent(BookMapper.toEvent(BookEvent.Type.CREATED, book));
         return BookMapper.toResponse(book);
     }
 
@@ -50,8 +59,10 @@ public class BookServiceImpl implements BookService {
         Book book = require(id);
         BookMapper.updateEntity(book, request);
 
+        book = bookRepository.save(book);
         log.info("Book updated (bookId={})", book.getId());
-        return BookMapper.toResponse(bookRepository.save(book));
+        events.publishEvent(BookMapper.toEvent(BookEvent.Type.UPDATED, book));
+        return BookMapper.toResponse(book);
     }
 
     @Override
@@ -59,6 +70,7 @@ public class BookServiceImpl implements BookService {
     public void delete(Long id) {
         bookRepository.delete(require(id));
         log.info("Book deleted (bookId={})", id);
+        events.publishEvent(BookEvent.deleted(id));
     }
 
     /**

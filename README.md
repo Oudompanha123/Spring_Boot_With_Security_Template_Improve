@@ -24,6 +24,7 @@ lockout, OpenAPI, and a test suite that proves the rules rather than describing 
 - [Security exception handling: two paths](#-security-exception-handling-two-paths)
 - [curl walkthrough](#-curl-walkthrough)
 - [Swagger UI](#-swagger-ui)
+- [Messaging: RabbitMQ and Kafka](#-messaging-rabbitmq-and-kafka)
 - [Testing](#-testing)
 - [Secret handling](#-secret-handling)
 - [Log hygiene](#-log-hygiene)
@@ -290,6 +291,11 @@ src/main/java/com/spring/app/
 │
 ├── controller/   AuthController, BookController, MeController
 │
+├── messaging/
+│   ├── event/      UserRegisteredEvent, BookEvent           # published by services as Spring events
+│   ├── rabbitmq/   RabbitMqConfig, UserEventRabbitPublisher, WelcomeEmailListener
+│   └── kafka/      KafkaConfig, BookEventKafkaPublisher, BookEventAuditListener
+│
 ├── common/     ApiResponse, AbstractRestController, PaginatedResponse, ...
 └── util/       ImageUtil, ObjectUtils
 ```
@@ -305,6 +311,7 @@ src/main/java/com/spring/app/
 | `mapper` | Converts entity ↔ DTO |
 | `exception` | Handles application errors |
 | `security` | JWT authentication and authorization |
+| `messaging` | Forwards application events to RabbitMQ and Kafka, and consumes them |
 
 ---
 
@@ -869,6 +876,82 @@ are public: login and `GET /api/v1/books` are not marked as needing a token, bec
 Swagger UI and `/v3/api-docs` exist **only in the `dev` profile** (`./gradlew bootRun`, `docker compose up`).
 Every other profile, `prod` and `h2` included, turns them off in `application.yml` and has no switch to
 turn them back on: interactive docs publish the full shape of the API, including which endpoints exist.
+
+---
+
+## 📨 Messaging: RabbitMQ and Kafka
+
+Both brokers are used, each for what it is good at:
+
+| | RabbitMQ | Kafka |
+| --- | --- | --- |
+| Used for | **Task queue**: work to do once, in the background | **Event stream**: a record of what happened, for any number of readers |
+| Here | Signup → "send welcome email" | Book created / updated / deleted |
+| Destination | exchange `app.notifications` → queue `notifications.welcome-email` | topic `book-events` (3 partitions, key = book id) |
+| Consumer | `WelcomeEmailListener` (one replica handles each message) | `BookEventAuditListener`, group `spring-app` |
+| After reading | Message is gone | Event stays; another consumer group can replay it |
+| Failures | 3 attempts, then `notifications.welcome-email.dlq` | 3 attempts, then `book-events.DLT` |
+
+### How an event travels
+
+```text
+BookServiceImpl.create()          ── @Transactional
+  ├─ save book
+  └─ events.publishEvent(BookEvent.CREATED)     ← plain Spring event, no broker code in the service
+        │  transaction commits
+        ▼
+BookEventKafkaPublisher           ── @TransactionalEventListener(AFTER_COMMIT)
+  └─ kafkaTemplate.send("book-events", key=bookId, event)
+        ▼
+BookEventAuditListener            ── @KafkaListener
+```
+
+Signup works the same way with `UserRegisteredEvent` → `UserEventRabbitPublisher` → `WelcomeEmailListener`.
+
+Design choices:
+
+- **Services never talk to a broker.** They publish Spring application events. Swapping or adding
+  a broker means a new bridge class, not a change to business code.
+- **Messages are sent after commit.** A consumer never sees a change that was rolled back.
+- **A broker outage does not fail the request.** The database change has already committed, so the
+  bridge logs the error instead of throwing. The trade-off: that one message is lost. If messages
+  must never be lost, use a transactional outbox (write events to a table in the same transaction,
+  publish them from there).
+- **JSON on the wire**, never Java serialization. Kafka only instantiates classes from
+  `com.spring.app.messaging.event` (`spring.json.trusted.packages`).
+- **Consumers log ids, never emails.** `UserRegisteredEvent` carries the email because the
+  welcome email needs an address, but it must not reach a log line.
+
+### Turning it on
+
+Both brokers are **off by default**: the app, the tests and the Render deploy run without either.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `RABBITMQ_ENABLED` | `false` | Declares the exchange/queues, publishes signups, runs the listener |
+| `RABBITMQ_HOST`, `RABBITMQ_PORT` | `localhost`, `5672` | |
+| `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD` | `guest`, `guest` | `guest` only works on localhost |
+| `KAFKA_ENABLED` | `false` | Creates the topics, publishes book changes, runs the listener |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | |
+| `KAFKA_CONSUMER_GROUP` | `spring-app` | |
+| `KAFKA_REPLICATION_FACTOR` | `1` | Use `3` on a real cluster |
+
+`docker compose up --build` starts RabbitMQ and Kafka with both flags on. To run the app on the
+host against those brokers instead:
+
+```bash
+docker compose up -d rabbitmq kafka
+RABBITMQ_ENABLED=true RABBITMQ_USERNAME=app RABBITMQ_PASSWORD=app KAFKA_ENABLED=true ./gradlew bootRun
+```
+
+Then sign up and create a book (see the [curl walkthrough](#-curl-walkthrough)) and watch the log
+for `Welcome email sent` and `Audit: book CREATED`. The RabbitMQ management UI is at
+<http://localhost:15672>. To read the Kafka topic directly:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic book-events --from-beginning --property print.key=true
+```
 
 ---
 
